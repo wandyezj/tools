@@ -5,7 +5,8 @@ const path = require("node:path");
 const fs = require("node:fs");
 const { parseArgs } = require("node:util");
 const { ensureDirectoryExists } = require("./lib/ensureDirectoryExists");
-const { getConfigs, getConfigSearch, getConfigIds, readConfig } = require("./lib/getConfig.js");
+const { printTable } = require("./lib/printTable");
+const { getConfigs, getConfigSearch, getConfigIds, getToolsConfig, readConfigEntry } = require("./lib/getConfig.js");
 
 const templates = ["create-branch", "git-repository-manager", "scheduled-task"];
 
@@ -24,8 +25,10 @@ Options:
 
 Markers:
     . in enable means the location is enabled.
-    . vX in a command column or --list means the config file exists with version X.
-    Missing versions are displayed as . v0.
+    . x + means the config exists with version x and meets the repository minimum.
+    . x - means the config exists but is below the minimum and will be skipped.
+    The minimum-version table shows the required version for each command.
+    ? means the version is missing or invalid; it counts as 0 for minimum checks.
     Blank cells mean disabled or missing, respectively.
 
 Examples:
@@ -39,18 +42,19 @@ Use --tsv only with --locations.`);
 }
 
 /**
- * @param {boolean} exists
- * @param {{ version?: unknown }} config
+ * @param {{ exists: boolean, config: undefined | { version: number | undefined }, valid: boolean }} entry
  */
-function configMarker(exists, config) {
-    return exists ? `. v${config.version}` : "";
+function configMarker({ exists, config, valid }) {
+    const status = valid ? "+" : "-";
+    const version = config && typeof config.version === "number" ? `${config.version}` : "?";
+    return exists ? `. ${version} ${status}` : "";
 }
 
 function commandList() {
     for (const templateName of templates) {
         console.log(`\n\n${templateName}:\n`);
-        for (const { path: configPath, exists, object } of getConfigs(__dirname, templateName)) {
-            console.log(`${configMarker(exists, object)}  ${configPath}`);
+        for (const entry of getConfigs(__dirname, templateName)) {
+            console.log(`${configMarker(entry)}  ${entry.path}`);
         }
     }
 }
@@ -59,20 +63,38 @@ function commandList() {
 function commandLocations(tsv) {
     const configIds = getConfigIds(__dirname);
     const searches = templates.map((templateName) => getConfigSearch(__dirname, templateName));
+
+    const { minimumVersions } = getToolsConfig(__dirname);
+    const minimums = templates.map((name) => minimumVersions[name] ?? 0);
+
+    if (!tsv) {
+        console.log("");
+        const minimumRows = [
+            ["command", "minimum config version"],
+            ...templates.map((name, column) => [name, `${minimums[column]}`]),
+        ];
+        printTable(minimumRows, tsv);
+        console.log("");
+    }
+
     const rows = [["id", "path", "enable", ...templates]];
     for (const { id, base, subdirectory } of searches[0]) {
         const directory = base ? `${base}/${subdirectory}` : subdirectory;
         const enabled = configIds === undefined || configIds.includes(id);
-        const markers = searches.map((entries) => {
+        const markers = searches.map((entries, column) => {
             const entry = entries.find((entry) => entry.id === id);
-            return entry?.exists ? configMarker(true, readConfig(entry.fullPathExpanded)) : "";
+            if (!entry?.exists) {
+                return "";
+            }
+            const config = readConfigEntry(entry.fullPathExpanded, minimums[column]);
+            if (!config) {
+                return "";
+            }
+            return configMarker(config);
         });
         rows.push([id, directory, enabled ? "." : "", ...markers]);
     }
-    const widths = rows[0].map((_, column) => Math.max(...rows.map((row) => row[column].length)));
-    for (const row of rows) {
-        console.log(tsv ? row.join("\t") : row.map((cell, column) => cell.padEnd(widths[column])).join("  "));
-    }
+    printTable(rows, tsv);
 }
 
 function commandCopy() {
