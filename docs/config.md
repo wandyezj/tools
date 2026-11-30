@@ -44,7 +44,7 @@ See the enabled search paths for each command:
 t config -- --list
 ```
 
-Paths appear under each command's name, in merge order. A `.` marks a config files that exist.
+Paths appear under each command's name, in merge order. `. v1` marks an existing config with version 1. (`v0` when a valid version is missing)
 
 See current search paths and configs:
 

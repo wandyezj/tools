@@ -1,11 +1,11 @@
 // @ts-check
 
 // Copy template configs and modify them
-const { join } = require("path");
-const { existsSync, copyFileSync } = require("fs");
+const path = require("node:path");
+const fs = require("node:fs");
 const { parseArgs } = require("node:util");
 const { ensureDirectoryExists } = require("./lib/ensureDirectoryExists");
-const { getConfigs, getConfigSearch, getConfigIds } = require("./lib/getConfig.js");
+const { getConfigs, getConfigSearch, getConfigIds, readConfig } = require("./lib/getConfig.js");
 
 const templates = ["create-branch", "git-repository-manager", "scheduled-task"];
 
@@ -24,7 +24,8 @@ Options:
 
 Markers:
     . in enable means the location is enabled.
-    . in a command column or --list means the config file exists.
+    . vX in a command column or --list means the config file exists with version X.
+    Missing versions are displayed as . v0.
     Blank cells mean disabled or missing, respectively.
 
 Examples:
@@ -37,11 +38,19 @@ Choose one command: --help, --locations, --list, or --copy.
 Use --tsv only with --locations.`);
 }
 
+/**
+ * @param {boolean} exists
+ * @param {{ version?: unknown }} config
+ */
+function configMarker(exists, config) {
+    return exists ? `. v${config.version}` : "";
+}
+
 function commandList() {
     for (const templateName of templates) {
         console.log(`\n\n${templateName}:\n`);
-        for (const { path: configPath, exists } of getConfigs(__dirname, templateName)) {
-            console.log(`${exists ? "." : " "}  ${configPath}`);
+        for (const { path: configPath, exists, object } of getConfigs(__dirname, templateName)) {
+            console.log(`${configMarker(exists, object)}  ${configPath}`);
         }
     }
 }
@@ -54,7 +63,10 @@ function commandLocations(tsv) {
     for (const { id, base, subdirectory } of searches[0]) {
         const directory = base ? `${base}/${subdirectory}` : subdirectory;
         const enabled = configIds === undefined || configIds.includes(id);
-        const markers = searches.map((entries) => (entries.find((entry) => entry.id === id)?.exists ? "." : ""));
+        const markers = searches.map((entries) => {
+            const entry = entries.find((entry) => entry.id === id);
+            return entry?.exists ? configMarker(true, readConfig(entry.fullPathExpanded)) : "";
+        });
         rows.push([id, directory, enabled ? "." : "", ...markers]);
     }
     const widths = rows[0].map((_, column) => Math.max(...rows.map((row) => row[column].length)));
@@ -69,20 +81,20 @@ function commandCopy() {
         throw new Error("Environment variable 'r' is not set");
     }
 
-    const rExists = existsSync(rDirectory);
+    const rExists = fs.existsSync(rDirectory);
     if (!rExists) {
         throw new Error(`Directory specified by environment variable 'r' does not exist: ${rDirectory}`);
     }
 
-    const rConfigDirectory = join(rDirectory, ".config");
+    const rConfigDirectory = path.join(rDirectory, ".config");
     ensureDirectoryExists(rConfigDirectory);
 
     // Copy the search config template into tools without overwriting an existing config.
-    const searchTemplatePath = join(__dirname, "config.config.template.json");
-    const searchConfigPath = join(__dirname, "config.config.json");
-    if (!existsSync(searchConfigPath)) {
+    const searchTemplatePath = path.join(__dirname, "config.config.template.json");
+    const searchConfigPath = path.join(__dirname, "config.config.json");
+    if (!fs.existsSync(searchConfigPath)) {
         console.log("Copy: config.config.template.json -> config.config.json");
-        copyFileSync(searchTemplatePath, searchConfigPath);
+        fs.copyFileSync(searchTemplatePath, searchConfigPath);
     }
 
     // Copy template configs to the .config directory
@@ -92,11 +104,11 @@ function commandCopy() {
 
         console.log(`Copy: ${templateFileName} -> ${configFileName}`);
 
-        const templateFilePath = join(__dirname, templateFileName);
-        const destinationFilePath = join(rConfigDirectory, configFileName);
+        const templateFilePath = path.join(__dirname, templateFileName);
+        const destinationFilePath = path.join(rConfigDirectory, configFileName);
 
-        if (!existsSync(destinationFilePath)) {
-            copyFileSync(templateFilePath, destinationFilePath);
+        if (!fs.existsSync(destinationFilePath)) {
+            fs.copyFileSync(templateFilePath, destinationFilePath);
         }
     });
 }

@@ -1,0 +1,11 @@
+{
+    // Minimum allowed versions for each tool command.
+    // This allows updating config formats in tools.
+    // Configs below this version are ignored.
+    // This ensures that older configs are not applied if they do not meet the minimum version requirement.
+    "minimumVersions": {
+        "create-branch": 1,
+        "git-repository-manager": 1,
+        "scheduled-task": 1
+    }
+}
