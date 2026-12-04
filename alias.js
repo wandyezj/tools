@@ -5,15 +5,7 @@ const path = require("path");
 const fs = require("fs");
 const { parseArgs } = require("util");
 const { getConfig } = require("./lib/getConfig");
-
-const os = require("os");
-const platform = os.type();
-const isWindows = platform === "Windows_NT";
-const isMac = platform === "Darwin";
-const isLinux = platform === "Linux";
-
-const platformName = isWindows ? "windows" : isMac ? "mac" : isLinux ? "linux" : "unknown";
-
+const { platformName, isWindows, isMac, isLinux } = require("./lib/platform");
 const { expandPercentEnvVariables } = require("./lib/expandPercentEnvVariables");
 
 const { values, positionals: parameters } = parseArgs({
