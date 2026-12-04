@@ -8,6 +8,35 @@ const { getConfig } = require("./lib/getConfig");
 const { platformName, isWindows, isMac, isLinux } = require("./lib/platform");
 const { expandPercentEnvVariables } = require("./lib/expandPercentEnvVariables");
 
+/**
+ * @typedef {object} AliasConfig
+ * @property {Record<string, string | { inline?: boolean, env?: boolean, windows: string, mac: string, linux: string }>} alias
+ */
+
+/**
+ * @returns {AliasConfig} The merged alias configuration.
+ */
+function getAliasConfig() {
+    /**
+     * @param {AliasConfig} previous
+     * @param {AliasConfig} current
+     * @returns {AliasConfig} The merged configuration object.
+     */
+    function reduceConfig(previous, current) {
+        // alias from both previous and current configurations are merged into a single object.
+        const alias = { ...(previous.alias || {}), ...(current.alias || {}) };
+        return {
+            ...previous,
+            ...current,
+            alias,
+        };
+    }
+    const aliasConfig = getConfig(__dirname, "alias", { reduceConfig });
+    return aliasConfig;
+}
+
+const aliases = getAliasConfig().alias || {};
+
 const { values, positionals: parameters } = parseArgs({
     options: {
         ["show-config"]: {
@@ -26,28 +55,6 @@ const { values, positionals: parameters } = parseArgs({
     allowPositionals: true,
     strict: false,
 });
-
-/**
- * @typedef {object} AliasConfig
- * @property {Record<string, string | { inline?: boolean, env?: boolean, windows: string, mac: string, linux: string }>} alias
- */
-
-/**
- * @param {AliasConfig} previous
- * @param {AliasConfig} current
- * @returns {AliasConfig} The merged configuration object.
- */
-function reduceConfig(previous, current) {
-    // alias from both previous and current configurations are merged into a single object.
-    const alias = { ...(previous.alias || {}), ...(current.alias || {}) };
-    return {
-        ...previous,
-        ...current,
-        alias,
-    };
-}
-const aliasConfig = getConfig(__dirname, "alias", { reduceConfig, printLoaded: values["show-config"] });
-const aliases = aliasConfig.alias || {};
 
 let { emit, inline } = values;
 
