@@ -46,14 +46,15 @@ test("locations displays versioned, unversioned, and missing configs in TSV and 
         equal(tsv.status, 0, tsv.stderr);
         equal(tsv.stdout.includes("\n\n"), false);
         const rows = tsv.stdout.trimEnd().split("\n").map((row) => row.split("\t"));
-        deepEqual(rows[0], ["id", "path", "enable", "create-branch", "git-repository-manager", "scheduled-task"]);
-        deepEqual(rows[1], ["tools", directory, ".", ". 0 +", ". ? -", ""]);
+        deepEqual(rows[0], ["id", "path", "enable", "alias", "create-branch", "git-repository-manager", "scheduled-task"]);
+        deepEqual(rows[1], ["tools", directory, ".", "", ". 0 +", ". ? -", ""]);
         const aligned = runConfig(directory, ["--locations"]);
         equal(aligned.status, 0, aligned.stderr);
         const alignedTables = aligned.stdout.trim().split("\n\n");
         equal(alignedTables.length, 2);
         deepEqual(alignedTables[0].split("\n").map((row) => row.trim().split(/ {2,}/)), [
             ["command", "minimum config version"],
+            ["alias", "0"],
             ["create-branch", "0"],
             ["git-repository-manager", "0"],
             ["scheduled-task", "0"],
@@ -67,6 +68,7 @@ test("list displays version markers only for existing configs", () => {
         const result = runConfig(directory, ["--list"]);
         equal(result.status, 0, result.stderr);
         const lines = result.stdout.split("\n");
+        equal(lines.includes(`  ${path.join(directory, "alias.config.json")}`), true);
         equal(lines.includes(`. 0 +  ${path.join(directory, "create-branch.config.json")}`), true);
         equal(lines.includes(`. ? -  ${path.join(directory, "git-repository-manager.config.json")}`), true);
         equal(lines.includes(`  ${path.join(directory, "scheduled-task.config.json")}`), true);
@@ -78,7 +80,7 @@ test("locations preserves version zero and reports malformed configs", () => {
         fs.writeFileSync(path.join(directory, "create-branch.config.json"), '{"version":0}');
         const result = runConfig(directory, ["--locations", "--tsv"]);
         equal(result.status, 0, result.stderr);
-        equal(result.stdout.split("\n")[1].split("\t")[3], ". 0 +");
+        equal(result.stdout.split("\n")[1].split("\t")[4], ". 0 +");
         fs.writeFileSync(path.join(directory, "create-branch.config.json"), "{invalid}");
         const invalid = runConfig(directory, ["--locations"]);
         equal(invalid.status, 1);
@@ -89,15 +91,16 @@ test("locations preserves version zero and reports malformed configs", () => {
 test("locations shows the repository minimum and rejects unsupported policy versions", () => {
     withConfigs((directory) => {
         fs.writeFileSync(path.join(directory, "config.tools.json"), JSON.stringify({
-            minimumVersions: { "create-branch": 0, "git-repository-manager": 0, "scheduled-task": 0 },
+            minimumVersions: { "alias": 0, "create-branch": 0, "git-repository-manager": 0, "scheduled-task": 0 },
         }));
         const tsv = runConfig(directory, ["--locations", "--tsv"]);
         equal(tsv.status, 0, tsv.stderr);
-        deepEqual(tsv.stdout.split("\n")[1].split("\t"), ["tools", directory, ".", ". 0 +", ". ? -", ""]);
+        deepEqual(tsv.stdout.split("\n")[1].split("\t"), ["tools", directory, ".", "", ". 0 +", ". ? -", ""]);
         const aligned = runConfig(directory, ["--locations"]);
         equal(aligned.status, 0, aligned.stderr);
         deepEqual(aligned.stdout.trim().split("\n\n")[0].split("\n").map((row) => row.trim().split(/ {2,}/)), [
             ["command", "minimum config version"],
+            ["alias", "0"],
             ["create-branch", "0"],
             ["git-repository-manager", "0"],
             ["scheduled-task", "0"],
@@ -115,8 +118,60 @@ test("locations displays unsupported config versions as unknown without coercion
             fs.writeFileSync(path.join(directory, "create-branch.config.json"), JSON.stringify({ version }));
             const result = runConfig(directory, ["--locations", "--tsv"]);
             equal(result.status, 0, result.stderr);
-            equal(result.stdout.split("\n")[1].split("\t")[3], ". ? -");
+            equal(result.stdout.split("\n")[1].split("\t")[4], ". ? -");
             equal(result.stderr, "");
+        }
+    });
+});
+
+test("copy preserves existing configs unless their template names are overridden", () => {
+    withConfigs((directory) => {
+        const names = ["alias", "create-branch", "git-repository-manager", "scheduled-task"];
+        for (const name of names) {
+            fs.copyFileSync(
+                path.join(sourceDirectory, `${name}.config.template.json`),
+                path.join(directory, `${name}.config.template.json`)
+            );
+        }
+        fs.copyFileSync(
+            path.join(sourceDirectory, "config.config.template.json"),
+            path.join(directory, "config.config.template.json")
+        );
+        const destination = path.join(directory, ".config");
+        fs.mkdirSync(destination);
+        for (const name of names.slice(0, 3)) {
+            fs.writeFileSync(path.join(destination, `tools.${name}.config.json`), "existing");
+        }
+        const searchConfig = fs.readFileSync(path.join(directory, "config.config.json"), "utf8");
+        const initial = runConfig(directory, ["--copy"]);
+        equal(initial.status, 0, initial.stderr);
+        for (const name of names.slice(0, 3)) {
+            equal(fs.readFileSync(path.join(destination, `tools.${name}.config.json`), "utf8"), "existing");
+        }
+        fs.unlinkSync(path.join(destination, "tools.scheduled-task.config.json"));
+        const result = runConfig(directory, ["--copy", "--override=  alias   create-branch  "]);
+        equal(result.status, 0, result.stderr);
+        for (const name of ["alias", "create-branch", "scheduled-task"]) {
+            equal(
+                fs.readFileSync(path.join(destination, `tools.${name}.config.json`), "utf8"),
+                fs.readFileSync(path.join(directory, `${name}.config.template.json`), "utf8")
+            );
+        }
+        equal(fs.readFileSync(path.join(destination, "tools.git-repository-manager.config.json"), "utf8"), "existing");
+        equal(fs.readFileSync(path.join(directory, "config.config.json"), "utf8"), searchConfig);
+    });
+});
+
+test("override requires copy and valid nonempty template names before any files are copied", () => {
+    withConfigs((directory) => {
+        const withoutCopy = runConfig(directory, ["--list", "--override=alias"]);
+        equal(withoutCopy.status, 1);
+        match(withoutCopy.stderr, /--override requires --copy/);
+        for (const override of ["", "  ", "unknown", "alias unknown", "../alias"]) {
+            const result = runConfig(directory, ["--copy", `--override=${override}`]);
+            equal(result.status, 1);
+            match(result.stderr, /--override requires space-separated template names/);
+            equal(fs.existsSync(path.join(directory, ".config")), false);
         }
     });
 });

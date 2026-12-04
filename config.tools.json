@@ -4,6 +4,7 @@
     // Configs below this version are ignored.
     // This ensures that older configs are not applied if they do not meet the minimum version requirement.
     "minimumVersions": {
+        "alias": 0,
         "create-branch": 0,
         "git-repository-manager": 0,
         "scheduled-task": 0

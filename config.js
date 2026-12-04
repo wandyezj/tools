@@ -8,7 +8,7 @@ const { ensureDirectoryExists } = require("./lib/ensureDirectoryExists");
 const { printTable } = require("./lib/printTable");
 const { getConfigs, getConfigSearch, getConfigIds, getToolsConfig, readConfigEntry } = require("./lib/getConfig.js");
 
-const templates = ["create-branch", "git-repository-manager", "scheduled-task"];
+const templates = ["alias", "create-branch", "git-repository-manager", "scheduled-task"];
 
 function commandHelp() {
     console.log(`Usage:
@@ -22,6 +22,8 @@ Options:
     --list       List enabled search paths for each command template.
     --copy       Copy missing command templates to %r%/.config.
                              Requires r to point to an existing directory; preserves existing files.
+        --override   space separated template names to overwrite, even if they exist.
+                     Names: ${templates.join(" ")}.
 
 Markers:
     . in enable means the location is enabled.
@@ -36,9 +38,11 @@ Examples:
     t config -- --locations --tsv
     t config -- --list
     t config -- --copy
+    t config -- --copy --override="alias create-branch"
 
 Choose one command: --help, --locations, --list, or --copy.
-Use --tsv only with --locations.`);
+Use --tsv only with --locations.
+Use --override only with --copy.`);
 }
 
 /**
@@ -97,7 +101,8 @@ function commandLocations(tsv) {
     printTable(rows, tsv);
 }
 
-function commandCopy() {
+/** @param {string[]} overrides */
+function commandCopy(overrides) {
     const rDirectory = process.env["r"];
     if (!rDirectory) {
         throw new Error("Environment variable 'r' is not set");
@@ -124,12 +129,11 @@ function commandCopy() {
         const templateFileName = `${templateName}.config.template.json`;
         const configFileName = `tools.${templateName}.config.json`;
 
-        console.log(`Copy: ${templateFileName} -> ${configFileName}`);
-
         const templateFilePath = path.join(__dirname, templateFileName);
         const destinationFilePath = path.join(rConfigDirectory, configFileName);
 
-        if (!fs.existsSync(destinationFilePath)) {
+        if (overrides.includes(templateName) || !fs.existsSync(destinationFilePath)) {
+            console.log(`Copy: ${templateFileName} -> %r%/.config/${configFileName}`);
             fs.copyFileSync(templateFilePath, destinationFilePath);
         }
     });
@@ -150,6 +154,7 @@ const { values } = parseArgs({
         tsv: { type: "boolean", default: false },
         list: { type: "boolean", default: false },
         copy: { type: "boolean", default: false },
+        override: { type: "string" },
     },
 });
 
@@ -164,8 +169,10 @@ const commandMap = {
     [Command.Help]: { value: values.help, run: commandHelp },
     [Command.Locations]: { value: values.locations, run: () => commandLocations(values.tsv) },
     [Command.List]: { value: values.list, run: commandList },
-    [Command.Copy]: { value: values.copy, run: commandCopy },
+    [Command.Copy]: { value: values.copy, run: () => commandCopy(overrides) },
 };
+
+// Validate command-line arguments
 
 const commands = Object.values(commandMap).filter(({ value }) => value);
 if (commands.length !== 1) {
@@ -176,6 +183,24 @@ if (commands.length !== 1) {
 if (values.tsv && !values.locations) {
     console.error("--tsv requires --locations.");
     process.exit(1);
+}
+
+const overrides = values.override?.trim().split(/\s+/) ?? [];
+if (values.override !== undefined) {
+    if (!values.copy) {
+        console.error("--override requires --copy.");
+        process.exit(1);
+    }
+
+    const validOverrides = overrides.filter((name) => templates.includes(name));
+    const invalidOverrides = overrides.filter((name) => !templates.includes(name));
+
+    if (invalidOverrides.length > 0 || validOverrides.length === 0) {
+        console.error(
+            `--override requires space-separated template names: ${templates.join(" ")}. Unknown template specified: ${invalidOverrides.join(" ")}`
+        );
+        process.exit(1);
+    }
 }
 
 const command = commands.pop();

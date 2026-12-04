@@ -35,7 +35,27 @@ const { values, positionals: parameters } = parseArgs({
     strict: false,
 });
 
-const aliases = getConfig(__dirname, "alias", { printLoaded: values["show-config"] });
+/**
+ * @typedef {object} AliasConfig
+ * @property {Record<string, string | { inline?: boolean, env?: boolean, windows: string, mac: string, linux: string }>} alias
+ */
+
+/**
+ * @param {AliasConfig} previous
+ * @param {AliasConfig} current
+ * @returns {AliasConfig} The merged configuration object.
+ */
+function reduceConfig(previous, current) {
+    // alias from both previous and current configurations are merged into a single object.
+    const alias = { ...(previous.alias || {}), ...(current.alias || {}) };
+    return {
+        ...previous,
+        ...current,
+        alias,
+    };
+}
+const aliasConfig = getConfig(__dirname, "alias", { reduceConfig, printLoaded: values["show-config"] });
+const aliases = aliasConfig.alias || {};
 
 let { emit, inline } = values;
 
@@ -53,9 +73,9 @@ let alias = aliases[aliasName];
 let aliasInline = false;
 let aliasEnv = false;
 if (alias !== undefined) {
-    aliasInline = alias.inline === true;
-    aliasEnv = alias.env === true;
     if (typeof alias === "object" && alias !== null) {
+        aliasInline = alias.inline === true;
+        aliasEnv = alias.env === true;
         alias = alias[platformName];
     }
 
