@@ -24,16 +24,42 @@
         "build": "command npm run build",
         "compile": "command npm run compile",
         "start": "command npm run start",
+        "nuke-node-modules": {
+            "windows": "command rmdir /S /Q node_modules",
+            "mac": "command rm -rf node_modules",
+            "linux": "command rm -rf node_modules"
+        },
 
         // Tools
         "edit-tools": "command code %tools%",
         "config-locations": "config --locations",
         "config-copy-alias": "config --copy --override=\"alias\"",
+        "config": "config",
 
-        "nuke-node-modules": {
-            "windows": "command rmdir /S /Q node_modules",
-            "mac": "command rm -rf node_modules",
-            "linux": "command rm -rf node_modules"
+        //
+        // Testing
+        //
+        "hi": {
+            // This looks for a script called echo
+            "windows": "echo hi",
+            "mac": "echo hi",
+            "linux": "echo hi"
+        },
+
+        "hi-inline": {
+            // This will run inline in the shell
+            "inline": true,
+            "windows": "echo hi",
+            "mac": "echo hi",
+            "linux": "echo hi"
+        },
+
+        "hi-inline-variable": {
+            // This will run inline in the shell (using the variable hi)
+            "inline": true,
+            "windows": "echo %hi%",
+            "mac": "echo $hi",
+            "linux": "echo $hi"
         }
     }
 }
