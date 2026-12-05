@@ -35,7 +35,77 @@ function getAliasConfig() {
     return aliasConfig;
 }
 
-const aliases = getAliasConfig().alias || {};
+/**
+ * @param {string[]} parameters
+ * @param {{ emit: boolean, inline: boolean }} options
+ */
+function runAlias(parameters, { emit, inline }) {
+    const aliases = getAliasConfig().alias || {};
+
+    const [aliasName, ...others] = parameters;
+
+    let script = aliasName;
+    let args = others;
+
+    let alias = aliases[aliasName];
+    let aliasInline = false;
+    let aliasEnv = false;
+    if (alias !== undefined) {
+        if (typeof alias === "object" && alias !== null) {
+            aliasInline = alias.inline === true;
+            aliasEnv = alias.env === true;
+            alias = alias[platformName];
+        }
+
+        if (typeof alias !== "string") {
+            console.error(`invalid alias [${aliasName}]`);
+            process.exit(0);
+        }
+
+        // Found an alias.
+        args = alias.split(" ");
+        script = args.shift();
+        args.push(...others);
+    }
+
+    if (aliasEnv) {
+        script = expandPercentEnvVariables(script);
+        args = args.map(expandPercentEnvVariables);
+    }
+
+    if (aliasInline) {
+        const allArgs = [emit ? "emit" : "run", script, ...args];
+        const command = allArgs.join(" ");
+        process.stdout.write(command);
+        process.exit(0);
+    }
+
+    // priority order
+    const scripts = [
+        { name: `${script}.js`, commandPrefix: "node.exe", available: isWindows },
+        { name: `${script}.js`, commandPrefix: "node", available: isMac || isLinux },
+        { name: `${script}.cmd`, commandPrefix: "cmd.exe /c", available: isWindows },
+    ].filter(({ available, name }) => available && fs.existsSync(path.join(__dirname, name)));
+
+    if (scripts.length === 0) {
+        console.error(`script [${script}] not found`);
+        process.exit(0);
+    }
+
+    const { name, commandPrefix } = scripts[0];
+
+    const scriptPath = path.join(__dirname, name);
+    const command = `${commandPrefix} ${scriptPath} ${args.join(" ")}`;
+    //console.log(command)
+
+    if (inline || emit) {
+        process.stdout.write(`${emit ? "emit" : "run"} ${command}`);
+        process.exit(0);
+    } else {
+        // run alias
+        execSync(command, { stdio: "inherit" });
+    }
+}
 
 const { values, positionals: parameters } = parseArgs({
     options: {
@@ -56,73 +126,11 @@ const { values, positionals: parameters } = parseArgs({
     strict: false,
 });
 
-let { emit, inline } = values;
+const { emit, inline } = values;
 
 if (parameters.length === 0) {
     console.log("usage: [alias] [parameters]");
     process.exit(0);
 }
 
-const [aliasName, ...others] = parameters;
-
-let script = aliasName;
-let args = others;
-
-let alias = aliases[aliasName];
-let aliasInline = false;
-let aliasEnv = false;
-if (alias !== undefined) {
-    if (typeof alias === "object" && alias !== null) {
-        aliasInline = alias.inline === true;
-        aliasEnv = alias.env === true;
-        alias = alias[platformName];
-    }
-
-    if (typeof alias !== "string") {
-        console.error(`invalid alias [${aliasName}]`);
-        process.exit(0);
-    }
-
-    // Found an alias.
-    args = alias.split(" ");
-    script = args.shift();
-    args.push(...others);
-}
-
-if (aliasEnv) {
-    script = expandPercentEnvVariables(script);
-    args = args.map(expandPercentEnvVariables);
-}
-
-if (aliasInline) {
-    const allArgs = [emit ? "emit" : "run", script, ...args];
-    const command = allArgs.join(" ");
-    process.stdout.write(command);
-    process.exit(0);
-}
-
-// priority order
-const scripts = [
-    { name: `${script}.js`, commandPrefix: "node.exe", available: isWindows },
-    { name: `${script}.js`, commandPrefix: "node", available: isMac || isLinux },
-    { name: `${script}.cmd`, commandPrefix: "cmd.exe /c", available: isWindows },
-].filter(({ available, name }) => available && fs.existsSync(path.join(__dirname, name)));
-
-if (scripts.length === 0) {
-    console.error(`script [${script}] not found`);
-    process.exit(0);
-}
-
-const { name, commandPrefix } = scripts[0];
-
-const scriptPath = path.join(__dirname, name);
-const command = `${commandPrefix} ${scriptPath} ${args.join(" ")}`;
-//console.log(command)
-
-if (inline || emit) {
-    process.stdout.write(`${emit ? "emit" : "run"} ${command}`);
-    process.exit(0);
-} else {
-    // run alias
-    execSync(command, { stdio: "inherit" });
-}
+runAlias(parameters, { emit, inline });
