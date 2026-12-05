@@ -74,10 +74,19 @@ function runAlias(parameters, { emit, inline }) {
     }
 
     if (aliasInline) {
-        const allArgs = [emit ? "emit" : "run", script, ...args];
-        const command = allArgs.join(" ");
-        process.stdout.write(command);
-        process.exit(0);
+        if (isWindows) {
+            // Print to run in the cmd shell
+            const allArgs = [emit ? "emit" : "run", script, ...args];
+            const command = allArgs.join(" ");
+            process.stdout.write(command);
+            return;
+        } else if (isMac || isLinux) {
+            // run alias
+            const allArgs = [script, ...args];
+            const command = allArgs.join(" ");
+            execSync(command, { stdio: "inherit" });
+            return;
+        }
     }
 
     // priority order
@@ -98,39 +107,60 @@ function runAlias(parameters, { emit, inline }) {
     const command = `${commandPrefix} ${scriptPath} ${args.join(" ")}`;
     //console.log(command)
 
-    if (inline || emit) {
-        process.stdout.write(`${emit ? "emit" : "run"} ${command}`);
-        process.exit(0);
-    } else {
-        // run alias
-        execSync(command, { stdio: "inherit" });
+    if (isWindows) {
+        if (inline || emit) {
+            process.stdout.write(`${emit ? "emit" : "run"} ${command}`);
+            return;
+        } else {
+            // run alias
+            execSync(command, { stdio: "inherit" });
+        }
+    } else if (isMac || isLinux) {
+        if (emit) {
+            process.stdout.write(`${command}`);
+            return;
+        } else {
+            // run alias
+            execSync(command, { stdio: "inherit" });
+        }
     }
 }
 
-const { values, positionals: parameters } = parseArgs({
-    options: {
-        ["show-config"]: {
-            type: "boolean",
-            default: false,
+function main(args) {
+    const { values, positionals: parameters } = parseArgs({
+        args,
+        options: {
+            ["show-config"]: {
+                type: "boolean",
+                default: false,
+            },
+            emit: {
+                type: "boolean",
+                default: false,
+            },
+            inline: {
+                type: "boolean",
+                default: false,
+            },
         },
-        emit: {
-            type: "boolean",
-            default: false,
-        },
-        inline: {
-            type: "boolean",
-            default: false,
-        },
-    },
-    allowPositionals: true,
-    strict: false,
-});
+        allowPositionals: true,
+        strict: false,
+    });
 
-const { emit, inline } = values;
+    const { emit, inline } = values;
 
-if (parameters.length === 0) {
-    console.log("usage: [alias] [parameters]");
-    process.exit(0);
+    if (parameters.length === 0) {
+        console.log("usage: [alias] [parameters]");
+        process.exit(0);
+    }
+
+    runAlias(parameters, { emit, inline });
 }
 
-runAlias(parameters, { emit, inline });
+// Test if this is the entry point
+
+if (require.main === module) {
+    main(process.argv.slice(2));
+}
+
+module.exports = { main, runAlias };
