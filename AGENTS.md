@@ -12,6 +12,10 @@
 - For `fs` and `path` (including their `node:` forms), keep namespace imports such as `import * as fs from 'node:fs'` and `import * as path from 'node:path'`, or whole-module bindings such as `const fs = require('node:fs')` and `const path = require('node:path')`. For other modules, prefer named imports or destructured `require()` calls for only the functions used.
 - Do not place `require()` calls inside functions for dependencies that can be imported at module scope.
 
+## JavaScript argument parsing
+
+- Use `parseArgs` from `node:util` for all command-line argument parsing in JavaScript files instead of manually parsing `process.argv`.
+
 ## Testing
 
 - Place test files alongside the code under test using the `<name>.test.js` naming convention (for example, `lib/<name>.test.js`).
