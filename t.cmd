@@ -9,7 +9,7 @@ set THISDIR=%THISDIR:~,-1%
 set run=
 set emit=
 
-for /f "delims=" %%I in ('node "%THISDIR%/alias.js" --inline %*') do (
+for /f "delims=" %%I in ('node "%THISDIR%/alias.js" --inline -- %*') do (
     REM echo %%I
     set "TOOL_RESULT=%%I"
 
