@@ -339,7 +339,7 @@ function getCommonTaskConfig({ taskName, logFolderBase }) {
         logFolder,
         filepathOut,
         filepathError,
-        command: `t scheduled-task -- --run --trigger ${taskName}`,
+        command: `t scheduled-task --run --trigger ${taskName}`,
     };
 }
 
