@@ -4,6 +4,7 @@
 
 - Prefer `.js` over `.cjs` for JavaScript files, including CommonJS scripts.
 - Add `// @ts-check` at the top of JavaScript files, immediately after the shebang if one is present.
+- Use `const` or `let` for variable declarations; never use `var` unless there is a compelling, documented reason.
 - Prefer backtick template literals for multiline strings instead of breaking strings up across lines (such as with string concatenation or `.join("\n")`).
 
 ## JavaScript imports
