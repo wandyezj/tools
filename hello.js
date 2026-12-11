@@ -3,7 +3,7 @@
 import { parseArgs } from "node:util";
 
 /** @type {string} */
-export const manual = `hello - Print a greeting and echo the supplied arguments.
+export const manual = `Print a greeting and echo the supplied arguments.
 
 Usage:
     t hello [...]

@@ -3,6 +3,8 @@
 ## Documentation
 
 - Do not update `README.md`.
+- Always use the `t` launcher for tool command examples and usage text (for example, `t manual hello` instead of `node manual.js hello`).
+- Start each script's manual with a simple, one-sentence description without the script name.
 
 ## Style guides
 
