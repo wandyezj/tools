@@ -22,6 +22,34 @@
 
 - Use `parseArgs` from `node:util` for all command-line argument parsing in JavaScript files instead of manually parsing `process.argv`.
 
+## JavaScript naming conventions
+
+- Use camelCase for constant names, for example `constantName`.
+
+## JavaScript formatting conventions
+
+- Separate fields in interfaces, types, and classes with a blank line.
+- Separate enum fields with a blank line.
+- Format comments on enum fields as multiline block comments using `/*`, with the message on its own ` * ` line and ` */` on a separate line. Do not use single-line comments or `/**` for enum fields.
+
+```typescript
+enum EnumName {
+    /*
+     * Description of field A.
+     */
+    FieldNameA = "FieldNameA",
+
+    /*
+     * Description of field B.
+     */
+    FieldNameB = "FieldNameB",
+}
+```
+
+
+
+
+
 ## Testing
 
 - Place test files alongside the code under test using the `<name>.test.js` naming convention (for example, `lib/<name>.test.js`).
