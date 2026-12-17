@@ -7,20 +7,24 @@ const { parseArgs } = require("node:util");
 const { ensureDirectoryExists } = require("./lib/ensureDirectoryExists");
 const { printTable } = require("./lib/printTable");
 const { getConfigs, getConfigSearch, getConfigIds, getToolsConfig, readConfigEntry } = require("./lib/getConfig.js");
+const { parseJsonc } = require("./lib/parseJsonc.js");
 
 const templates = ["alias", "create-branch", "git-repository-manager", "scheduled-task"];
 
 function commandHelp() {
-    console.log(`Usage:
+    console.log(`Manage command configuration files and search locations.
+
+Usage:
     t config -- [options]
-    node config.js [options]
 
 Options:
-    --help, -h   Show this help.
-    --locations  Show all search locations, enable status, and config existence.
-        --tsv        Use tab-separated output with --locations (default: aligned spaces).
-    --list       List enabled search paths for each command template.
-    --copy       Copy missing command templates to %r%/.config.
+    --help, -h    Show this help.
+    --locations   Show all search locations, enable status, and config existence.
+        --tsv         Use tab-separated output with --locations (default: aligned spaces).
+    --list        List enabled search paths for each command template.
+    --enable=id   Uncomment a search location in config.config.json.
+    --disable=id  Comment out a search location in config.config.json.
+    --copy        Copy missing command templates to %r%/.config.
                              Requires r to point to an existing directory; preserves existing files.
         --override   space separated template names to overwrite, even if they exist.
                      Names: ${templates.join(" ")}.
@@ -34,13 +38,15 @@ Markers:
     Blank cells mean disabled or missing, respectively.
 
 Examples:
-    t config -- --locations
-    t config -- --locations --tsv
-    t config -- --list
-    t config -- --copy
-    t config -- --copy --override="alias create-branch"
+    t config --locations
+    t config --locations --tsv
+    t config --list
+    t config --enable="userprofile-desktop"
+    t config --disable="userprofile-desktop"
+    t config --copy
+    t config --copy --override="alias create-branch"
 
-Choose one command: --help, --locations, --list, or --copy.
+Choose one command: --help, --locations, --list, --enable, --disable, or --copy.
 Use --tsv only with --locations.
 Use --override only with --copy.`);
 }
@@ -101,6 +107,99 @@ function commandLocations(tsv) {
     printTable(rows, tsv);
 }
 
+/**
+ * @param {string} value
+ * @returns {string | undefined}
+ */
+function parseJsonString(value) {
+    try {
+        return JSON.parse(value);
+    } catch {
+        return undefined;
+    }
+}
+
+/** @param {string | undefined} id */
+function commandEnable(id) {
+    if (!id) {
+        throw new Error("--enable requires a nonempty location id.");
+    }
+
+    const configPath = path.join(__dirname, "config.config.json");
+    const text = fs.readFileSync(configPath, "utf8");
+    if (getConfigIds(__dirname).includes(id)) {
+        console.log(`Already enabled: ${id}`);
+        return;
+    }
+
+    let found = false;
+    const updated = text.replace(
+        /^([ \t]*)\/\/[ \t]*("(?:[^"\\\r\n]|\\.)*")([ \t]*,?[ \t]*(?:\/\/[^\r\n]*)?\r?)$/gm,
+        (line, indent, value, suffix) => {
+            if (found || parseJsonString(value) !== id) {
+                return line;
+            }
+            found = true;
+            return `${indent}${value}${suffix}`;
+        }
+    );
+    if (!found) {
+        throw new Error(`No commented config location found for id: ${id}`);
+    }
+
+    /** @type {{ configs?: unknown }} */
+    const config = parseJsonc(updated);
+    if (!Array.isArray(config.configs) || !config.configs.includes(id)) {
+        throw new Error(`Commented location is not in the configs array: ${id}`);
+    }
+    fs.writeFileSync(configPath, updated);
+    console.log(`Enabled: ${id}`);
+}
+
+/** @param {string | undefined} id */
+function commandDisable(id) {
+    if (!id) {
+        throw new Error("--disable requires a nonempty location id.");
+    }
+
+    const configPath = path.join(__dirname, "config.config.json");
+    const text = fs.readFileSync(configPath, "utf8");
+    if (!getConfigIds(__dirname).includes(id)) {
+        const commentedPattern = /^([ \t]*)\/\/[ \t]*("(?:[^"\\\r\n]|\\.)*")([ \t]*,?[ \t]*(?:\/\/[^\r\n]*)?\r?)$/gm;
+        const alreadyCommented = [...text.matchAll(commentedPattern)].some(
+            (match) => parseJsonString(match[2]) === id
+        );
+        if (alreadyCommented) {
+            console.log(`Already disabled: ${id}`);
+            return;
+        }
+        throw new Error(`No enabled config location found for id: ${id}`);
+    }
+
+    let found = false;
+    const updated = text.replace(
+        /^([ \t]*)("(?:[^"\\\r\n]|\\.)*")([ \t]*,?[ \t]*(?:\/\/[^\r\n]*)?\r?)$/gm,
+        (line, indent, value, suffix) => {
+            if (found || parseJsonString(value) !== id) {
+                return line;
+            }
+            found = true;
+            return `${indent}// ${value}${suffix}`;
+        }
+    );
+    if (!found) {
+        throw new Error(`No enabled config location found for id: ${id}`);
+    }
+
+    /** @type {{ configs?: unknown }} */
+    const config = parseJsonc(updated);
+    if (!Array.isArray(config.configs) || config.configs.includes(id)) {
+        throw new Error(`Failed to disable config location in the configs array: ${id}`);
+    }
+    fs.writeFileSync(configPath, updated);
+    console.log(`Disabled: ${id}`);
+}
+
 /** @param {string[]} overrides */
 function commandCopy(overrides) {
     const rDirectory = process.env["r"];
@@ -144,6 +243,8 @@ const Command = Object.freeze({
     Help: "Help",
     Locations: "Locations",
     List: "List",
+    Enable: "Enable",
+    Disable: "Disable",
     Copy: "Copy",
 });
 
@@ -153,6 +254,8 @@ const { values } = parseArgs({
         locations: { type: "boolean", default: false },
         tsv: { type: "boolean", default: false },
         list: { type: "boolean", default: false },
+        enable: { type: "string" },
+        disable: { type: "string" },
         copy: { type: "boolean", default: false },
         override: { type: "string" },
     },
@@ -169,6 +272,8 @@ const commandMap = {
     [Command.Help]: { value: values.help, run: commandHelp },
     [Command.Locations]: { value: values.locations, run: () => commandLocations(values.tsv) },
     [Command.List]: { value: values.list, run: commandList },
+    [Command.Enable]: { value: values.enable !== undefined, run: () => commandEnable(values.enable) },
+    [Command.Disable]: { value: values.disable !== undefined, run: () => commandDisable(values.disable) },
     [Command.Copy]: { value: values.copy, run: () => commandCopy(overrides) },
 };
 
@@ -176,7 +281,7 @@ const commandMap = {
 
 const commands = Object.values(commandMap).filter(({ value }) => value);
 if (commands.length !== 1) {
-    console.error("Choose only one command: --help, --locations, --list, or --copy.");
+    console.error("Choose only one command: --help, --locations, --list, --enable, --disable, or --copy.");
     process.exit(1);
 }
 
