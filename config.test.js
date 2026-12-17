@@ -176,4 +176,137 @@ test("override requires copy and valid nonempty template names before any files 
     });
 });
 
+test("enable uncomments only the requested location and preserves formatting", () => {
+    withConfigs((directory) => {
+        const configPath = path.join(directory, "config.config.json");
+        const original = `{
+    "version": 0,
+    "configs": [
+        "tools",
+        // "userprofile-desktop", // Keep this note.
+        // "userprofile-desktop-tools",
+        "r-dot-config"
+    ]
+}
+`.replace(/\n/g, "\r\n");
+        fs.writeFileSync(configPath, original);
+        const result = runConfig(directory, ["--enable=userprofile-desktop"]);
+        equal(result.status, 0, result.stderr);
+        const expected = original.replace('// "userprofile-desktop",', '"userprofile-desktop",');
+        equal(fs.readFileSync(configPath, "utf8"), expected);
+        const locations = runConfig(directory, ["--locations", "--tsv"]);
+        equal(locations.status, 0, locations.stderr);
+        const row = locations.stdout.split("\n").find((line) => line.startsWith("userprofile-desktop\t"));
+        equal(row?.split("\t")[2], ".");
+        const repeated = runConfig(directory, ["--enable=userprofile-desktop"]);
+        equal(repeated.status, 0, repeated.stderr);
+        match(repeated.stdout, /Already enabled/);
+        equal(fs.readFileSync(configPath, "utf8"), expected);
+    });
+});
+
+test("enable rejects invalid requests without modifying the config", () => {
+    withConfigs((directory) => {
+        const configPath = path.join(directory, "config.config.json");
+        const original = fs.readFileSync(configPath, "utf8");
+        for (const args of [
+            ["--enable="],
+            ["--enable=unknown"],
+            ["--enable=tools", "--list"],
+            ["--enable=tools", "--tsv"],
+            ["--enable=tools", "--override=alias"],
+        ]) {
+            const result = runConfig(directory, args);
+            equal(result.status, 1);
+            equal(result.stderr.length > 0, true);
+            equal(fs.readFileSync(configPath, "utf8"), original);
+        }
+
+        for (const text of [
+            '{"configs":["tools"]}\n// "userprofile-desktop"',
+            '{\n"configs": [\n// "userprofile-desktop",\n"tools"\ninvalid\n]}',
+            '{\n"configs": [\n"tools"\n// "userprofile-desktop"\n]}',
+        ]) {
+            fs.writeFileSync(configPath, text);
+            const result = runConfig(directory, ["--enable=userprofile-desktop"]);
+            equal(result.status, 1);
+            equal(fs.readFileSync(configPath, "utf8"), text);
+        }
+        fs.unlinkSync(configPath);
+        const missing = runConfig(directory, ["--enable=userprofile-desktop"]);
+        equal(missing.status, 1);
+        match(missing.stderr, /ENOENT/);
+        equal(fs.existsSync(configPath), false);
+    });
+});
+
+test("disable comments out only the requested location and preserves formatting", () => {
+    withConfigs((directory) => {
+        const configPath = path.join(directory, "config.config.json");
+        const original = `{
+    "version": 0,
+    "configs": [
+        "tools",
+        "userprofile-desktop", // Keep this note.
+        // "userprofile-desktop-tools",
+        "r-dot-config"
+    ]
+}
+`.replace(/\n/g, "\r\n");
+        fs.writeFileSync(configPath, original);
+        const result = runConfig(directory, ["--disable=userprofile-desktop"]);
+        equal(result.status, 0, result.stderr);
+        const expected = original.replace('"userprofile-desktop",', '// "userprofile-desktop",');
+        equal(fs.readFileSync(configPath, "utf8"), expected);
+        const locations = runConfig(directory, ["--locations", "--tsv"]);
+        equal(locations.status, 0, locations.stderr);
+        const row = locations.stdout.split("\n").find((line) => line.startsWith("userprofile-desktop\t"));
+        equal(row?.split("\t")[2], "");
+        const repeated = runConfig(directory, ["--disable=userprofile-desktop"]);
+        equal(repeated.status, 0, repeated.stderr);
+        match(repeated.stdout, /Already disabled/);
+        equal(fs.readFileSync(configPath, "utf8"), expected);
+        const reenabled = runConfig(directory, ["--enable=userprofile-desktop"]);
+        equal(reenabled.status, 0, reenabled.stderr);
+        equal(fs.readFileSync(configPath, "utf8"), original);
+    });
+});
+
+test("disable rejects invalid requests without modifying the config", () => {
+    withConfigs((directory) => {
+        const configPath = path.join(directory, "config.config.json");
+        const original = fs.readFileSync(configPath, "utf8");
+        for (const args of [
+            ["--disable="],
+            ["--disable=unknown"],
+            ["--disable=tools", "--enable=tools"],
+            ["--disable=tools", "--list"],
+            ["--disable=tools", "--tsv"],
+            ["--disable=tools", "--override=alias"],
+        ]) {
+            const result = runConfig(directory, args);
+            equal(result.status, 1);
+            equal(result.stderr.length > 0, true);
+            equal(fs.readFileSync(configPath, "utf8"), original);
+        }
+
+        for (const text of [
+            '{"configs":["tools"]}',
+            '{\n    "configs": [\n        "tools",\n        "r-dot-config"\n    ]\n}',
+        ]) {
+            fs.writeFileSync(configPath, text);
+            const id = text.includes("r-dot-config") ? "r-dot-config" : "tools";
+            const result = runConfig(directory, [`--disable=${id}`]);
+            equal(result.status, 1);
+            equal(fs.readFileSync(configPath, "utf8"), text);
+        }
+
+        fs.unlinkSync(configPath);
+        const missing = runConfig(directory, ["--disable=userprofile-desktop"]);
+        equal(missing.status, 1);
+        match(missing.stderr, /ENOENT/);
+        equal(fs.existsSync(configPath), false);
+    });
+});
+
 report();
