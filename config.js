@@ -256,19 +256,34 @@ const Command = Object.freeze({
     Copy: "Copy",
 });
 
-const { values } = parseArgs({
-    options: {
-        help: { type: "boolean", short: "h", default: false },
-        locations: { type: "boolean", short: "l", default: false },
-        tsv: { type: "boolean", default: false },
-        list: { type: "boolean", default: false },
-        enable: { type: "string" },
-        disable: { type: "string" },
-        setup: { type: "boolean", short: "s", default: false },
-        copy: { type: "boolean", default: false },
-        override: { type: "string" },
-    },
-});
+function getArguments() {
+    try {
+        const { values } = parseArgs({
+            options: {
+                help: { type: "boolean", short: "h", default: false },
+                locations: { type: "boolean", short: "l", default: false },
+                tsv: { type: "boolean", default: false },
+                list: { type: "boolean", default: false },
+                enable: { type: "string" },
+                disable: { type: "string" },
+                setup: { type: "boolean", short: "s", default: false },
+                copy: { type: "boolean", default: false },
+                override: { type: "string" },
+            },
+        });
+        return { values };
+    } catch (error) {
+        // Show a nicer error message for argument parsing errors, instead of the entire error stack.
+        if (error instanceof Error) {
+            console.error(`ERROR: ${error.message}`);
+        } else {
+            console.error(error);
+        }
+        process.exit(1);
+    }
+}
+
+const { values } = getArguments();
 
 /**
  * @typedef {object} CommandEntry
