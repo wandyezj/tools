@@ -24,6 +24,7 @@ Options:
     --list        List enabled search paths for each command template.
     --enable=id   Uncomment a search location in config.config.json.
     --disable=id  Comment out a search location in config.config.json.
+    --setup       Create config.config.json from template.
     --copy        Copy missing command templates to %r%/.config.
                              Requires r to point to an existing directory; preserves existing files.
         --override   space separated template names to overwrite, even if they exist.
@@ -43,21 +44,25 @@ Examples:
     t config --list
     t config --enable="userprofile-desktop"
     t config --disable="userprofile-desktop"
+    t config --setup
     t config --copy
     t config --copy --override="alias create-branch"
 
-Choose one command: --help, --locations, --list, --enable, --disable, or --copy.
+Choose one command: --help, --locations, --list, --enable, --disable, --setup, or --copy.
 Use --tsv only with --locations.
 Use --override only with --copy.`);
 }
 
 /**
+ *
  * @param {{ exists: boolean, config: undefined | { version: number | undefined }, valid: boolean }} entry
+ * @param {boolean | undefined} [enable] enable
  */
-function configMarker({ exists, config, valid }) {
-    const status = valid ? "+" : "-";
-    const version = config && typeof config.version === "number" ? `${config.version}` : "?";
-    return exists ? `. ${version} ${status}` : "";
+function configMarker({ exists, config, valid }, enable = undefined) {
+    const validMark = valid ? "+" : "-";
+    const versionMark = config && typeof config.version === "number" ? `${config.version}` : "?";
+    const enableMark = enable === undefined ? " " : enable ? "*" : " ";
+    return exists ? `. ${versionMark} ${validMark} ${enableMark}` : "";
 }
 
 function commandList() {
@@ -100,7 +105,7 @@ function commandLocations(tsv) {
             if (!config) {
                 return "";
             }
-            return configMarker(config);
+            return configMarker(config, enabled);
         });
         rows.push([id, directory, enabled ? "." : "", ...markers]);
     }
@@ -166,9 +171,7 @@ function commandDisable(id) {
     const text = fs.readFileSync(configPath, "utf8");
     if (!getConfigIds(__dirname).includes(id)) {
         const commentedPattern = /^([ \t]*)\/\/[ \t]*("(?:[^"\\\r\n]|\\.)*")([ \t]*,?[ \t]*(?:\/\/[^\r\n]*)?\r?)$/gm;
-        const alreadyCommented = [...text.matchAll(commentedPattern)].some(
-            (match) => parseJsonString(match[2]) === id
-        );
+        const alreadyCommented = [...text.matchAll(commentedPattern)].some((match) => parseJsonString(match[2]) === id);
         if (alreadyCommented) {
             console.log(`Already disabled: ${id}`);
             return;
@@ -200,6 +203,16 @@ function commandDisable(id) {
     console.log(`Disabled: ${id}`);
 }
 
+function commandSetup() {
+    // Copy the search config template into tools without overwriting an existing config.
+    const searchTemplatePath = path.join(__dirname, "config.config.template.json");
+    const searchConfigPath = path.join(__dirname, "config.config.json");
+    if (!fs.existsSync(searchConfigPath)) {
+        console.log("Copy: config.config.template.json -> config.config.json");
+        fs.copyFileSync(searchTemplatePath, searchConfigPath);
+    }
+}
+
 /** @param {string[]} overrides */
 function commandCopy(overrides) {
     const rDirectory = process.env["r"];
@@ -215,13 +228,7 @@ function commandCopy(overrides) {
     const rConfigDirectory = path.join(rDirectory, ".config");
     ensureDirectoryExists(rConfigDirectory);
 
-    // Copy the search config template into tools without overwriting an existing config.
-    const searchTemplatePath = path.join(__dirname, "config.config.template.json");
-    const searchConfigPath = path.join(__dirname, "config.config.json");
-    if (!fs.existsSync(searchConfigPath)) {
-        console.log("Copy: config.config.template.json -> config.config.json");
-        fs.copyFileSync(searchTemplatePath, searchConfigPath);
-    }
+    commandSetup();
 
     // Copy template configs to the .config directory
     templates.forEach((templateName) => {
@@ -245,17 +252,19 @@ const Command = Object.freeze({
     List: "List",
     Enable: "Enable",
     Disable: "Disable",
+    Setup: "Setup",
     Copy: "Copy",
 });
 
 const { values } = parseArgs({
     options: {
         help: { type: "boolean", short: "h", default: false },
-        locations: { type: "boolean", default: false },
+        locations: { type: "boolean", short: "l", default: false },
         tsv: { type: "boolean", default: false },
         list: { type: "boolean", default: false },
         enable: { type: "string" },
         disable: { type: "string" },
+        setup: { type: "boolean", short: "s", default: false },
         copy: { type: "boolean", default: false },
         override: { type: "string" },
     },
@@ -274,6 +283,7 @@ const commandMap = {
     [Command.List]: { value: values.list, run: commandList },
     [Command.Enable]: { value: values.enable !== undefined, run: () => commandEnable(values.enable) },
     [Command.Disable]: { value: values.disable !== undefined, run: () => commandDisable(values.disable) },
+    [Command.Setup]: { value: values.setup, run: commandSetup },
     [Command.Copy]: { value: values.copy, run: () => commandCopy(overrides) },
 };
 
@@ -281,7 +291,7 @@ const commandMap = {
 
 const commands = Object.values(commandMap).filter(({ value }) => value);
 if (commands.length !== 1) {
-    console.error("Choose only one command: --help, --locations, --list, --enable, --disable, or --copy.");
+    console.error("Choose only one command: --help, --locations, --list, --enable, --disable, --setup, or --copy.");
     process.exit(1);
 }
 
