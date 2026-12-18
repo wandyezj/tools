@@ -1,12 +1,23 @@
 // Handle aliases
 
-const { execSync } = require("child_process");
+const { spawnSync } = require("node:child_process");
 const path = require("path");
 const fs = require("fs");
 const { parseArgs } = require("util");
 const { getConfig } = require("./lib/getConfig");
 const { platformName, isWindows, isMac, isLinux } = require("./lib/platform");
 const { expandPercentEnvVariables } = require("./lib/expandPercentEnvVariables");
+
+/** @param {string} command */
+function runCommand(command) {
+    const result = spawnSync(command, { shell: true, stdio: "inherit" });
+    if (result.error) {
+        console.error(result.error.message);
+    } else if (result.signal) {
+        console.error(`Command terminated by signal: ${result.signal}`);
+    }
+    process.exitCode = result.status ?? 1;
+}
 
 /**
  * @typedef {object} AliasConfig
@@ -84,7 +95,7 @@ function runAlias(parameters, { emit, inline }) {
             // run alias
             const allArgs = [script, ...args];
             const command = allArgs.join(" ");
-            execSync(command, { stdio: "inherit" });
+            runCommand(command);
             return;
         }
     }
@@ -113,7 +124,7 @@ function runAlias(parameters, { emit, inline }) {
             return;
         } else {
             // run alias
-            execSync(command, { stdio: "inherit" });
+            runCommand(command);
         }
     } else if (isMac || isLinux) {
         if (emit) {
@@ -121,7 +132,7 @@ function runAlias(parameters, { emit, inline }) {
             return;
         } else {
             // run alias
-            execSync(command, { stdio: "inherit" });
+            runCommand(command);
         }
     }
 }
