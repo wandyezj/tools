@@ -18,14 +18,14 @@ Usage:
     t config -- [options]
 
 Options:
-    --help, -h    Show this help.
-    --locations   Show all search locations, enable status, and config existence.
+    --help, -h       Show this help.
+    --locations, -l  Show all search locations, enable status, and config existence.
         --tsv         Use tab-separated output with --locations (default: aligned spaces).
-    --list        List enabled search paths for each command template.
-    --enable=id   Uncomment a search location in config.config.json.
-    --disable=id  Comment out a search location in config.config.json.
-    --setup       Create config.config.json from template.
-    --copy        Copy missing command templates to %r%/.config.
+    --list           List enabled search paths for each command template.
+    --enable=id      Uncomment a search location in config.config.json.
+    --disable=id     Comment out a search location in config.config.json.
+    --setup, -s      Create config.config.json from template.
+    --copy           Copy missing command templates to %r%/.config.
                              Requires r to point to an existing directory; preserves existing files.
         --override   space separated template names to overwrite, even if they exist.
                      Names: ${templates.join(" ")}.
@@ -34,6 +34,7 @@ Markers:
     . in enable means the location is enabled.
     . x + means the config exists with version x and meets the repository minimum.
     . x - means the config exists but is below the minimum and will be skipped.
+    * after a config marker means its search location is enabled, not necessarily that the config is valid or loaded.
     The minimum-version table shows the required version for each command.
     ? means the version is missing or invalid; it counts as 0 for minimum checks.
     Blank cells mean disabled or missing, respectively.
