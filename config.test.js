@@ -124,6 +124,51 @@ test("locations displays unsupported config versions as unknown without coercion
     });
 });
 
+test("setup creates only the search config without requiring r and preserves existing content", () => {
+    withConfigs((directory) => {
+        const configPath = path.join(directory, "config.config.json");
+        const templatePath = path.join(directory, "config.config.template.json");
+        fs.copyFileSync(path.join(sourceDirectory, "config.config.template.json"), templatePath);
+        fs.unlinkSync(configPath);
+        const before = fs.readdirSync(directory).sort();
+        const result = spawnSync(process.execPath, [path.join(directory, "config.js"), "--setup"], {
+            cwd: directory,
+            encoding: "utf8",
+            env: { ...process.env, r: "" },
+        });
+        equal(result.status, 0, result.stderr);
+        equal(result.stderr, "");
+        equal(fs.readFileSync(configPath, "utf8"), fs.readFileSync(templatePath, "utf8"));
+        deepEqual(fs.readdirSync(directory).sort(), [...before, "config.config.json"].sort());
+
+        fs.writeFileSync(configPath, "existing custom config");
+        fs.unlinkSync(templatePath);
+        const repeated = runConfig(directory, ["--setup"]);
+        equal(repeated.status, 0, repeated.stderr);
+        equal(fs.readFileSync(configPath, "utf8"), "existing custom config");
+        equal(fs.existsSync(path.join(directory, ".config")), false);
+    });
+});
+
+test("setup rejects conflicting commands and copy-only options before creating files", () => {
+    withConfigs((directory) => {
+        const configPath = path.join(directory, "config.config.json");
+        fs.unlinkSync(configPath);
+        for (const args of [
+            ["--setup", "--copy"],
+            ["--setup", "--list"],
+            ["--setup", "--tsv"],
+            ["--setup", "--override=alias"],
+        ]) {
+            const result = runConfig(directory, args);
+            equal(result.status, 1);
+            equal(result.stderr.length > 0, true);
+            equal(fs.existsSync(configPath), false);
+            equal(fs.existsSync(path.join(directory, ".config")), false);
+        }
+    });
+});
+
 test("copy preserves existing configs unless their template names are overridden", () => {
     withConfigs((directory) => {
         const names = ["alias", "create-branch", "git-repository-manager", "scheduled-task"];
